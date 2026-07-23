@@ -1,5 +1,6 @@
 import jwt from "jsonwebtoken";
 import { User } from "../models/User.js";
+import Member from "../models/Member.js";
 
 const authenticateUser = async (req, res, next) => {
   try {
@@ -8,15 +9,8 @@ const authenticateUser = async (req, res, next) => {
     if (!token && req.headers.authorization && req.headers.authorization.startsWith("Bearer ")) {
       token = req.headers.authorization.split(" ")[1];
     }
-    /*
-    console.log(
-      "🔒 authMiddleware - Token received:",
-      token ? "Yes (present)" : "None",
-    );
-    */
 
     if (!token) {
-      // console.log("🔒 authMiddleware - Missing token. Returning 401.");
       return res.status(401).json({
         success: false,
         message: "Please sign in to continue.",
@@ -25,7 +19,6 @@ const authenticateUser = async (req, res, next) => {
 
     // Verify JWT
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
-    // console.log("Decoded JWT payload:", decoded);
 
     // Find user
     const foundUser = await User.findById(decoded.id)
@@ -33,22 +26,12 @@ const authenticateUser = async (req, res, next) => {
       .populate("member");
 
     if (!foundUser) {
-      /*
-      console.log(
-        "🔒 authMiddleware - User in token not found in MongoDB. Returning 401.",
-      );
-      */
       return res.status(401).json({
         success: false,
         message: "Your account could not be found.",
       });
     }
 
-    /*
-    console.log(
-      `👤 authMiddleware - Successfully authenticated user: ${foundUser.fullName} (${foundUser._id})`,
-    );
-    */
     // Auto-correct isVerified status for approved members/executives
     if (!foundUser.isVerified && (
       foundUser.member ||
@@ -56,6 +39,18 @@ const authenticateUser = async (req, res, next) => {
     )) {
       foundUser.isVerified = true;
       await foundUser.save();
+    }
+
+    // Auto-correct Chairman designation on Member document if User role is chairman
+    if (foundUser.role && String(foundUser.role).toLowerCase() === "chairman" && foundUser.member) {
+      if (typeof foundUser.member === "object" && foundUser.member.designation !== "Chairman") {
+        await Member.findByIdAndUpdate(foundUser.member._id, {
+          designation: "Chairman",
+          executiveRole: "Chairman",
+        });
+        foundUser.member.designation = "Chairman";
+        foundUser.member.executiveRole = "Chairman";
+      }
     }
 
     // Attach user to request

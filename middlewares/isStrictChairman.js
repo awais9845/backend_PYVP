@@ -1,5 +1,22 @@
 import Member from "../models/Member.js";
 
+export const isChairmanUser = (user, member) => {
+  if (!user) return false;
+  const role = String(user.role || "").toLowerCase();
+  const email = String(user.email || "").toLowerCase();
+  const execPos = String(user.executivePosition || "").toLowerCase();
+  const desig = member ? String(member.designation || "").toLowerCase() : "";
+  const execRole = member ? String(member.executiveRole || "").toLowerCase() : "";
+
+  return (
+    role === "chairman" ||
+    email === "chairman@pyvp.gov.pk" ||
+    desig === "chairman" ||
+    execRole === "chairman" ||
+    execPos.includes("chairman")
+  );
+};
+
 const isStrictChairman = async (req, res, next) => {
   try {
     if (!req.user) {
@@ -9,24 +26,12 @@ const isStrictChairman = async (req, res, next) => {
       });
     }
 
-    // Allow superAdmin, admin, and chairman roles directly
-    if (req.user.role === "superAdmin" || req.user.role === "admin" || req.user.role === "chairman") {
-      return next();
-    }
+    const member = req.user.member || (await Member.findOne({ user: req.user._id }));
 
-    const member = await Member.findOne({ user: req.user._id });
-    
-    const isUserChairman = member && (
-      member.designation === "Chairman" || 
-      member.executiveRole === "Chairman"
-    );
-
-    const isFallbackChairman = req.user.email === "chairman@pyvp.gov.pk";
-
-    if (!isUserChairman && !isFallbackChairman) {
+    if (!isChairmanUser(req.user, member)) {
       return res.status(403).json({
         success: false,
-        message: "You don't have permission to access this page.",
+        message: "Unauthorized Access. Only Chairman can access this portal.",
       });
     }
 

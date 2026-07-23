@@ -7,6 +7,7 @@ import { ActivityLog } from "../models/ActivityLog.js";
 import { Notification } from "../models/Notification.js";
 import { HomepageContent } from "../models/HomepageContent.js";
 import { logActivity, createNotification } from "../utils/chairmanHelpers.js";
+import { uploadToCloudinary } from "../utils/cloudinaryUpload.js";
 
 // @desc    Get Chairman Dashboard Statistics
 // @route   GET /api/chairman/stats
@@ -432,8 +433,22 @@ export const updateHomepageContent = async (req, res, next) => {
     if (chairmanTitle !== undefined) content.chairmanTitle = chairmanTitle;
     if (vision !== undefined) content.vision = vision;
     if (mission !== undefined) content.mission = mission;
-    if (visionImage !== undefined) content.visionImage = visionImage;
-    if (missionImage !== undefined) content.missionImage = missionImage;
+    if (visionImage !== undefined) {
+      if (visionImage) {
+        const uploadRes = await uploadToCloudinary(visionImage, "pyvp/content");
+        content.visionImage = uploadRes?.secure_url || visionImage;
+      } else {
+        content.visionImage = "";
+      }
+    }
+    if (missionImage !== undefined) {
+      if (missionImage) {
+        const uploadRes = await uploadToCloudinary(missionImage, "pyvp/content");
+        content.missionImage = uploadRes?.secure_url || missionImage;
+      } else {
+        content.missionImage = "";
+      }
+    }
     if (promotionalBannerText !== undefined) content.promotionalBannerText = promotionalBannerText;
     if (promotionalBannerActive !== undefined) content.promotionalBannerActive = promotionalBannerActive;
 

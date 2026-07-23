@@ -1,6 +1,7 @@
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import { User } from "../models/User.js";
+import Member from "../models/Member.js";
 import { uploadToCloudinary } from "../utils/cloudinaryUpload.js";
 
 export const register = async (req, res, next) => {
@@ -73,13 +74,6 @@ export const register = async (req, res, next) => {
       phoneNumber,
       password: hashedPassword,
       role: "user",
-      cnic: cnic || "",
-      province: province || "",
-      constituency: constituency || "",
-      gender: gender || "",
-      dob: dob || "",
-      education: education || "",
-      bio: bio || "",
       profileImage: uploadedProfileImage,
       profilePic: uploadedProfileImage?.secure_url || "",
     });
@@ -164,6 +158,18 @@ export const login = async (req, res, next) => {
         success: false,
         message: "Invalid email or password.",
       });
+    }
+
+    // Auto-sync Chairman designation on Member document if User role is chairman
+    if (existingUser.role && String(existingUser.role).toLowerCase() === "chairman" && existingUser.member) {
+      if (typeof existingUser.member === "object" && existingUser.member.designation !== "Chairman") {
+        await Member.findByIdAndUpdate(existingUser.member._id, {
+          designation: "Chairman",
+          executiveRole: "Chairman",
+        });
+        existingUser.member.designation = "Chairman";
+        existingUser.member.executiveRole = "Chairman";
+      }
     }
 
     // Generate Access Token

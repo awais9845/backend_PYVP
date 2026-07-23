@@ -2,6 +2,7 @@ import { News } from "../models/News.js";
 import { User } from "../models/User.js";
 import { uploadToCloudinary } from "../utils/cloudinaryUpload.js";
 import { logActivity, createNotification } from "../utils/chairmanHelpers.js";
+import { isChairmanUser } from "../middlewares/isStrictChairman.js";
 
 // Create News
 
@@ -20,6 +21,22 @@ export const createNews = async (req, res) => {
       status,
     } = req.body;
 
+    const currentUser = req.user;
+    const isChairman = isChairmanUser(currentUser, currentUser?.member);
+
+    let publisher = currentUser;
+    const targetPublisherId = publishedBy || currentUser._id;
+    
+    if (String(targetPublisherId) !== String(currentUser._id)) {
+      const foundPublisher = await User.findById(targetPublisherId).populate("member");
+      if (foundPublisher) {
+        publisher = foundPublisher;
+      }
+    }
+
+    const isPublisherChairman = isChairmanUser(publisher, publisher?.member);
+    const publisherDesignation = publisher.member?.designation || publisher.member?.executiveRole || publisher.designation || "";
+
     const allowedDesignations = [
       "Chairman",
       "Vice Chairman",
@@ -29,26 +46,26 @@ export const createNews = async (req, res) => {
       "Vice President",
     ];
 
-    const publisher = await User.findById(publishedBy);
+    const isAuthorized =
+      isChairman ||
+      isPublisherChairman ||
+      allowedDesignations.some((d) => d.toLowerCase() === publisherDesignation.toLowerCase()) ||
+      ["admin", "superadmin", "chairman"].includes(String(currentUser.role || "").toLowerCase()) ||
+      ["admin", "superadmin", "chairman"].includes(String(publisher.role || "").toLowerCase());
 
-    if (!publisher) {
-      return res.status(404).json({
+    if (!isAuthorized) {
+      return res.status(400).json({
         success: false,
-        message: "Publisher not found.",
+        message: "Only authorized officials can publish news.",
       });
     }
 
-    if (!allowedDesignations.includes(publisher.designation) && publisher.role !== "admin" && publisher.role !== "superAdmin" && publisher.role !== "chairman") {
-       return res.status(400).json({
-         success: false,
-         message: "Only authorized officials can publish news.",
-       });
-     }
-
     let uploadedImage = newsImage;
-    if (typeof newsImage === "string" && newsImage.startsWith("data:")) {
+    if (newsImage) {
       const uploadRes = await uploadToCloudinary(newsImage, "pyvp/news");
-      uploadedImage = uploadRes.secure_url;
+      if (uploadRes && uploadRes.secure_url) {
+        uploadedImage = uploadRes.secure_url;
+      }
     }
 
     const news = await News.create({
@@ -170,9 +187,11 @@ export const updateNews = async (req, res) => {
     }
 
     const updateData = { ...req.body };
-    if (typeof updateData.newsImage === "string" && updateData.newsImage.startsWith("data:")) {
+    if (updateData.newsImage) {
       const uploadRes = await uploadToCloudinary(updateData.newsImage, "pyvp/news");
-      updateData.newsImage = uploadRes.secure_url;
+      if (uploadRes && uploadRes.secure_url) {
+        updateData.newsImage = uploadRes.secure_url;
+      }
     }
 
     Object.assign(news, updateData);

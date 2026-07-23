@@ -41,24 +41,13 @@ export const createApplication = async (req, res, next) => {
 
     // Helper function to resolve/upload image
     const resolveImage = async (data, folder) => {
-      if (typeof data === "string" && data.startsWith("data:")) {
-        // Upload to Cloudinary
+      if (!data) return null;
+      try {
         return await uploadToCloudinary(data, folder);
+      } catch (err) {
+        console.error(`❌ appController upload failed for folder ${folder}:`, err.message);
+        throw err;
       }
-      if (data && typeof data === "object" && data.secure_url) {
-        if (
-          typeof data.secure_url === "string" &&
-          data.secure_url.startsWith("data:")
-        ) {
-          return await uploadToCloudinary(data.secure_url, folder);
-        }
-        return data;
-      }
-      // If it is just a URL or placeholder, map to schema format
-      if (typeof data === "string" && data.length > 0) {
-        return { secure_url: data, public_id: "raw_link" };
-      }
-      return null;
     };
 
     // Upload files to Cloudinary
@@ -67,13 +56,13 @@ export const createApplication = async (req, res, next) => {
     const uploadedCnicBack = await resolveImage(cnicBackData, "pyvp/cnic");
     const uploadedProfileImage = await resolveImage(
       profileImageData,
-      "pyvp/profiles",
+      "pyvp/profiles"
     );
 
-    if (!uploadedReceipt) {
+    if (!uploadedReceipt || !uploadedReceipt.secure_url) {
       return res.status(400).json({
         success: false,
-        message: "Fee payment receipt is required.",
+        message: "Fee payment receipt upload to Cloudinary failed.",
       });
     }
 
@@ -101,13 +90,8 @@ export const createApplication = async (req, res, next) => {
       application,
     );
 
-    // Update user's application reference and sync profile image/URL if present
-    const userUpdate = { application: application._id };
-    if (uploadedProfileImage) {
-      userUpdate.profileImage = uploadedProfileImage;
-      userUpdate.profilePic = uploadedProfileImage.secure_url || "";
-    }
-    await User.findByIdAndUpdate(user, userUpdate);
+    // Update user's application reference only
+    await User.findByIdAndUpdate(user, { application: application._id });
 
     return res.status(201).json({
       success: true,

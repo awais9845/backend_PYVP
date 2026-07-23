@@ -1,9 +1,24 @@
+import { isChairmanUser } from "./isStrictChairman.js";
+
 const allowRoles = (...roles) => {
   return (req, res, next) => {
-    const userRole = req.user?.role;
-    const isAuthorized = roles.includes(userRole) ||
-      (userRole === "chairman" && (roles.includes("executive") || roles.includes("manager") || roles.includes("member"))) ||
-      (userRole === "superAdmin" && (roles.includes("admin") || roles.includes("manager") || roles.includes("executive") || roles.includes("member"))) ||
+    if (!req.user) {
+      return res.status(401).json({
+        success: false,
+        message: "Please sign in to continue.",
+      });
+    }
+
+    const member = req.user.member;
+    const isChairman = isChairmanUser(req.user, member);
+    const userRole = String(req.user.role || "").toLowerCase();
+
+    // Chairman has full administrative authority across all roles & features
+    const isAuthorized =
+      isChairman ||
+      userRole === "chairman" ||
+      roles.some((r) => r.toLowerCase() === userRole || (r.toLowerCase() === "chairman" && isChairman)) ||
+      (userRole === "superadmin" && (roles.includes("admin") || roles.includes("manager") || roles.includes("executive") || roles.includes("member"))) ||
       (userRole === "admin" && (roles.includes("manager") || roles.includes("executive") || roles.includes("member")));
 
     if (!isAuthorized) {

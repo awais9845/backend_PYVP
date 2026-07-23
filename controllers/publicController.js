@@ -169,28 +169,11 @@ export const updateProfile = async (req, res) => {
       }
     }
 
-    if (profileImage !== undefined) {
-      if (typeof profileImage === "string" && profileImage.startsWith("data:")) {
-        const uploaded = await uploadToCloudinary(profileImage, "pyvp/profiles");
+    if (profileImage !== undefined && profileImage !== null) {
+      const uploaded = await uploadToCloudinary(profileImage, "pyvp/profiles");
+      if (uploaded && uploaded.secure_url) {
         updateFields.profileImage = uploaded;
-        updateFields.profilePic = uploaded?.secure_url || "";
-      } else if (profileImage && typeof profileImage === "object" && profileImage.secure_url) {
-        if (
-          typeof profileImage.secure_url === "string" &&
-          profileImage.secure_url.startsWith("data:")
-        ) {
-          const uploaded = await uploadToCloudinary(profileImage.secure_url, "pyvp/profiles");
-          updateFields.profileImage = uploaded;
-          updateFields.profilePic = uploaded?.secure_url || "";
-        } else if (profileImage.secure_url !== req.user.profileImage?.secure_url) {
-          updateFields.profileImage = profileImage;
-          updateFields.profilePic = profileImage.secure_url;
-        }
-      } else if (typeof profileImage === "string") {
-        if (profileImage !== req.user.profileImage?.secure_url) {
-          updateFields.profileImage = { secure_url: profileImage, public_id: "raw_link" };
-          updateFields.profilePic = profileImage;
-        }
+        updateFields.profilePic = uploaded.secure_url;
       }
     }
 

@@ -1,8 +1,8 @@
 import Member from "../models/Member.js";
+import { isChairmanUser } from "./isStrictChairman.js";
 
 const isChairman = async (req, res, next) => {
   try {
-    // req.user is attached by authenticateUser/verifyToken
     if (!req.user) {
       return res.status(401).json({
         success: false,
@@ -10,23 +10,12 @@ const isChairman = async (req, res, next) => {
       });
     }
 
-    if (req.user.role === "superAdmin" || req.user.role === "admin" || req.user.role === "chairman") {
-      return next();
-    }
+    const member = req.user.member || (await Member.findOne({ user: req.user._id }));
 
-    const member = await Member.findOne({ user: req.user._id });
-    
-    const isUserChairman = member && (
-      member.designation === "Chairman" || 
-      member.executiveRole === "Chairman"
-    );
-
-    const isFallbackChairman = req.user.email === "chairman@pyvp.gov.pk";
-
-    if (!isUserChairman && !isFallbackChairman) {
+    if (!isChairmanUser(req.user, member)) {
       return res.status(403).json({
         success: false,
-        message: "Only the Chairman can assign or remove executive roles.",
+        message: "Unauthorized Access. Only Chairman can perform this action.",
       });
     }
 

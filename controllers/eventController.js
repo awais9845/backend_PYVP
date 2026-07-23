@@ -2,6 +2,7 @@ import { Event } from "../models/Event.js";
 import { User } from "../models/User.js";
 import { uploadToCloudinary } from "../utils/cloudinaryUpload.js";
 import { logActivity, createNotification } from "../utils/chairmanHelpers.js";
+import { isChairmanUser } from "../middlewares/isStrictChairman.js";
 
 // Create Event
 
@@ -27,6 +28,22 @@ export const createEvent = async (req, res) => {
       isPublished,
     } = req.body;
 
+    const currentUser = req.user;
+    const isChairman = isChairmanUser(currentUser, currentUser?.member);
+
+    let announcer = currentUser;
+    const targetAnnouncerId = announcedBy || currentUser._id;
+
+    if (String(targetAnnouncerId) !== String(currentUser._id)) {
+      const foundAnnouncer = await User.findById(targetAnnouncerId).populate("member");
+      if (foundAnnouncer) {
+        announcer = foundAnnouncer;
+      }
+    }
+
+    const isAnnouncerChairman = isChairmanUser(announcer, announcer?.member);
+    const announcerDesignation = announcer.member?.designation || announcer.member?.executiveRole || announcer.designation || "";
+
     const allowedDesignations = [
       "Chairman",
       "Vice Chairman",
@@ -36,16 +53,14 @@ export const createEvent = async (req, res) => {
       "Vice President",
     ];
 
-    const announcer = await User.findById(announcedBy);
+    const isAuthorized =
+      isChairman ||
+      isAnnouncerChairman ||
+      allowedDesignations.some((d) => d.toLowerCase() === announcerDesignation.toLowerCase()) ||
+      ["admin", "superadmin", "chairman"].includes(String(currentUser.role || "").toLowerCase()) ||
+      ["admin", "superadmin", "chairman"].includes(String(announcer.role || "").toLowerCase());
 
-    if (!announcer) {
-      return res.status(404).json({
-        success: false,
-        message: "Announcer not found.",
-      });
-    }
-
-    if (!allowedDesignations.includes(announcer.designation) && announcer.role !== "admin" && announcer.role !== "superAdmin" && announcer.role !== "chairman") {
+    if (!isAuthorized) {
       return res.status(400).json({
         success: false,
         message: "Only authorized officials can announce events.",
@@ -53,9 +68,11 @@ export const createEvent = async (req, res) => {
     }
 
     let uploadedImage = eventImage;
-    if (typeof eventImage === "string" && eventImage.startsWith("data:")) {
+    if (eventImage) {
       const uploadRes = await uploadToCloudinary(eventImage, "pyvp/events");
-      uploadedImage = uploadRes.secure_url;
+      if (uploadRes && uploadRes.secure_url) {
+        uploadedImage = uploadRes.secure_url;
+      }
     }
 
     const event = await Event.create({
@@ -163,9 +180,11 @@ export const updateEvent = async (req, res) => {
     }
 
     const updateData = { ...req.body };
-    if (typeof updateData.eventImage === "string" && updateData.eventImage.startsWith("data:")) {
+    if (updateData.eventImage) {
       const uploadRes = await uploadToCloudinary(updateData.eventImage, "pyvp/events");
-      updateData.eventImage = uploadRes.secure_url;
+      if (uploadRes && uploadRes.secure_url) {
+        updateData.eventImage = uploadRes.secure_url;
+      }
     }
 
     Object.assign(event, updateData);

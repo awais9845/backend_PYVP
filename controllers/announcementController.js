@@ -1,5 +1,6 @@
 import { Announcement } from "../models/Announcement.js";
 import { logActivity, createNotification } from "../utils/chairmanHelpers.js";
+import { uploadToCloudinary } from "../utils/cloudinaryUpload.js";
 
 // @desc    Get the latest active announcement
 // @route   GET /api/announcement
@@ -31,6 +32,14 @@ export const createOrUpdateAnnouncement = async (req, res, next) => {
       });
     }
 
+    let uploadedImageUrl = imageUrl || "";
+    if (imageUrl) {
+      const uploadRes = await uploadToCloudinary(imageUrl, "pyvp/announcements");
+      if (uploadRes && uploadRes.secure_url) {
+        uploadedImageUrl = uploadRes.secure_url;
+      }
+    }
+
     // If setting active, deactivate all previous announcements
     if (status === "Active" || status === undefined) {
       await Announcement.updateMany({}, { isActive: false, status: "Inactive" });
@@ -40,7 +49,7 @@ export const createOrUpdateAnnouncement = async (req, res, next) => {
     const announcement = await Announcement.create({
       title,
       description,
-      imageUrl: imageUrl || "",
+      imageUrl: uploadedImageUrl,
       priority: priority || "Medium",
       startDate: startDate || new Date(),
       endDate: endDate || null,
