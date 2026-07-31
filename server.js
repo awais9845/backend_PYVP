@@ -18,6 +18,8 @@ const allowedOrigins = [
   "http://localhost:3000",
   "http://localhost:5173",
   "https://pakyouthvisionparliament.online",
+  "https://www.pakyouthvisionparliament.online",
+  "https://pakyouthvision.vercel.app",
 ];
 
 app.use(
