@@ -53,6 +53,10 @@ const authenticateUser = async (req, res, next) => {
       }
     }
 
+    if (!foundUser.profilePic && foundUser.profileImage?.secure_url) {
+      foundUser.profilePic = foundUser.profileImage.secure_url;
+    }
+
     // Attach user to request
     req.user = foundUser;
 

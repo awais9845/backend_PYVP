@@ -1,6 +1,7 @@
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import { User } from "../models/User.js";
+import { Application } from "../models/Application.js";
 import Member from "../models/Member.js";
 import { uploadToCloudinary } from "../utils/cloudinaryUpload.js";
 
@@ -14,6 +15,7 @@ export const register = async (req, res, next) => {
       fullName,
       email,
       phoneNumber,
+      phone,
       password,
       cnic,
       province,
@@ -23,19 +25,23 @@ export const register = async (req, res, next) => {
       education,
       bio,
       profilePic,
+      paymentReceipt,
+      documentUrl,
     } = req.body;
 
+    const finalPhone = phoneNumber || phone;
+
     // Check required fields
-    if (!fullName || !email || !phoneNumber || !password) {
+    if (!fullName || !email || !finalPhone || !password) {
       return res.status(400).json({
         success: false,
-        message: "All fields are required.",
+        message: "Full name, email, phone number, and password are required.",
       });
     }
 
     // Check existing user
     const existingUser = await User.findOne({
-      $or: [{ email }, { phoneNumber }],
+      $or: [{ email }, { phoneNumber: finalPhone }],
     });
 
     if (existingUser) {
@@ -48,7 +54,7 @@ export const register = async (req, res, next) => {
     // Hash password
     const hashedPassword = await bcrypt.hash(password, 12);
 
-    // Upload profile image if present
+    // Upload files to Cloudinary if present
     let uploadedProfileImage = { secure_url: "", public_id: "" };
     if (profilePic) {
       try {
@@ -64,6 +70,36 @@ export const register = async (req, res, next) => {
       }
     }
 
+    let uploadedPaymentReceipt = { secure_url: "", public_id: "" };
+    if (paymentReceipt) {
+      try {
+        const uploadResult = await uploadToCloudinary(
+          paymentReceipt,
+          "pyvp/receipts",
+        );
+        if (uploadResult) {
+          uploadedPaymentReceipt = uploadResult;
+        }
+      } catch (uploadErr) {
+        console.error("paymentReceipt upload failed in registration:", uploadErr);
+      }
+    }
+
+    let uploadedDocumentUrl = { secure_url: "", public_id: "" };
+    if (documentUrl) {
+      try {
+        const uploadResult = await uploadToCloudinary(
+          documentUrl,
+          "pyvp/cnic",
+        );
+        if (uploadResult) {
+          uploadedDocumentUrl = uploadResult;
+        }
+      } catch (uploadErr) {
+        console.error("documentUrl upload failed in registration:", uploadErr);
+      }
+    }
+
     // Create user
     console.log(
       "📝 authController - Attempting to write User to MongoDB Atlas...",
@@ -71,16 +107,58 @@ export const register = async (req, res, next) => {
     const newUser = await User.create({
       fullName,
       email,
-      phoneNumber,
+      phoneNumber: finalPhone,
       password: hashedPassword,
       role: "user",
+      cnic: cnic || "",
+      province: province || "",
+      constituency: constituency || "",
+      gender: gender || "",
+      dob: dob || "",
+      education: education || "",
+      bio: bio || "",
       profileImage: uploadedProfileImage,
-      profilePic: uploadedProfileImage?.secure_url || "",
+      profilePic: uploadedProfileImage?.secure_url || (typeof profilePic === "string" ? profilePic : ""),
     });
+
     console.log(
       "📝 authController - User saved successfully in MongoDB Atlas:",
       newUser,
     );
+
+    // Automatically create corresponding Application document for Chairman review
+    let createdApplication = null;
+    try {
+      const fallbackReceiptUrl = uploadedPaymentReceipt?.secure_url || (typeof paymentReceipt === "string" ? paymentReceipt : "");
+      createdApplication = await Application.create({
+        user: newUser._id,
+        fullName: newUser.fullName,
+        email: newUser.email,
+        cnic: cnic || `CNIC-${Date.now()}`,
+        education: education || "N/A",
+        address: `${constituency || ""}, ${province || ""}`.trim() || "N/A",
+        receipt: fallbackReceiptUrl
+          ? { secure_url: fallbackReceiptUrl, public_id: uploadedPaymentReceipt?.public_id || "receipt" }
+          : { secure_url: "https://res.cloudinary.com/rgvvrye1/image/upload/v1784959506/pyvp/receipts/recj9aep6gfa5skfh5u1.png", public_id: "default_receipt" },
+        cnicFront: uploadedDocumentUrl?.secure_url ? uploadedDocumentUrl : undefined,
+        profileImage: uploadedProfileImage?.secure_url ? uploadedProfileImage : undefined,
+        paymentReceipt: fallbackReceiptUrl,
+        documentUrl: uploadedDocumentUrl?.secure_url || (typeof documentUrl === "string" ? documentUrl : ""),
+        profilePic: uploadedProfileImage?.secure_url || (typeof profilePic === "string" ? profilePic : ""),
+        applicationStatus: "Pending",
+        role: "applicant",
+      });
+
+      newUser.application = createdApplication._id;
+      await newUser.save();
+
+      console.log(
+        "📝 authController - Application document created successfully for Chairman review:",
+        createdApplication._id,
+      );
+    } catch (appErr) {
+      console.error("❌ authController - Application creation failed during user registration:", appErr);
+    }
 
     // Generate JWT
     const accessToken = jwt.sign(
@@ -107,6 +185,7 @@ export const register = async (req, res, next) => {
       message: "User registered successfully.",
       accessToken,
       User: newUser,
+      application: createdApplication,
     });
   } catch (error) {
     next(error);
@@ -191,6 +270,10 @@ export const login = async (req, res, next) => {
       sameSite: "strict",
       maxAge: 24 * 60 * 60 * 1000, // 1 day
     });
+
+    if (!existingUser.profilePic && existingUser.profileImage?.secure_url) {
+      existingUser.profilePic = existingUser.profileImage.secure_url;
+    }
 
     res.status(200).json({
       success: true,
