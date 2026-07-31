@@ -6,7 +6,6 @@ import dbConnection from "./config/dbConnection.js";
 import errorMiddleware from "./middlewares/errorMiddleware.js";
 import allRoutes from "./routes/index.js";
 
-
 const app = express();
 const PORT = process.env.PORT || 4000;
 
@@ -18,6 +17,7 @@ const allowedOrigins = [
   process.env.FRONTEND_URL || "http://localhost:5173",
   "http://localhost:3000",
   "http://localhost:5173",
+  "https://pakyouthvisionparliament.online",
 ];
 
 app.use(
@@ -30,10 +30,10 @@ app.use(
         callback(new Error(`CORS policy: origin ${origin} is not allowed`));
       }
     },
-    credentials: true,         // Allow cookies / Authorization headers
+    credentials: true, // Allow cookies / Authorization headers
     methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allowedHeaders: ["Content-Type", "Authorization"],
-  })
+  }),
 );
 
 // ── Body Parsers ──────────────────────────────────────────────────────────────
@@ -56,3 +56,5 @@ app.use(errorMiddleware);
 app.listen(PORT, () => {
   console.log(`✅  PYVP Backend running on http://localhost:${PORT}`);
 });
+
+export default app;
