@@ -16,7 +16,7 @@ const homepageContentSchema = new mongoose.Schema(
     },
     chairmanName: {
       type: String,
-      default: "Syed Hammad Hassan",
+      default: "Hafiz Huzaifa Shah",
     },
     chairmanTitle: {
       type: String,
@@ -49,8 +49,11 @@ const homepageContentSchema = new mongoose.Schema(
   },
   {
     timestamps: true,
-  }
+  },
 );
 
-export const HomepageContent = mongoose.model("HomepageContent", homepageContentSchema);
+export const HomepageContent = mongoose.model(
+  "HomepageContent",
+  homepageContentSchema,
+);
 export default HomepageContent;
