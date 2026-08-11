@@ -83,6 +83,8 @@ const memberSchema = new mongoose.Schema(
     executiveRole: {
       type: String,
       enum: [
+        "Member",
+        "Executive Member",
         "Chairman",
         "Vice Chairman",
         "Secretary General",
